@@ -157,7 +157,7 @@ describe("Network simulation", () => {
     await expect(simulateNetwork()).resolves.toBeUndefined();
   });
 
-  it('should reject failed save requests with NetworkError', async () => {
+  it("should reject failed save requests with NetworkError", async () => {
     setNetworkConfig({ failureRate: 100 });
 
     await expect(simulateNetwork(true)).rejects.toThrow(NetworkError);
@@ -171,7 +171,7 @@ describe("Network simulation", () => {
     await expect(simulateNetwork(true)).resolves.toBeUndefined();
   });
 
-  it('should allow read requests even when failure rate is 100%', async () => {
+  it("should allow read requests even when failure rate is 100%", async () => {
     setNetworkConfig({ failureRate: 100 });
 
     await expect(simulateNetwork()).resolves.toBeUndefined();
