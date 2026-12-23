@@ -99,14 +99,6 @@ export async function initializeDatabase(): Promise<void> {
 
   console.time("Database insertion");
 
-  // for (const user of users) {
-  //   await userStore.put(user)
-  // }
-
-  // for (const deal of deals) {
-  //   await dealStore.put(deal)
-  // }
-
   // Batch insert users and deals to improve performance (Instead of awaiting each request individually, we queue multiple requests together.)
 
   await Promise.all(users.map((user) => userStore.put(user)));

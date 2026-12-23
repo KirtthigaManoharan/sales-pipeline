@@ -18,8 +18,10 @@
     "format": "prettier --write src/"
   },
   "dependencies": {
+    "@fontsource/dm-sans": "^5.3.1",
     "idb": "^8.0.4",
     "pinia": "^4.1.1",
+    "reka-ui": "^2.12.0",
     "vue": "^3.5.47"
   },
   "devDependencies": {
