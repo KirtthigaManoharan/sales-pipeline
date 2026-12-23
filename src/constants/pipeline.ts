@@ -18,6 +18,10 @@ export const PAGE_SIZE_OPTIONS = [25, 50, 100, 200];
 
 export const SEARCH_DEBOUNCE_MS = 300;
 
+export const BULK_BATCH_SIZE = 500;
+
+export const BULK_CONCURRENCY_LIMIT = 3;
+
 export const DEFAULT_NETWORK_CONFIG = {
   minDelay: 300,
   maxDelay: 1500,
