@@ -1,8 +1,10 @@
 <script lang="ts">
+import { trapDialogFocus } from "../utils/dialogFocus";
 import { defineComponent } from "vue";
 import { mapStores } from "pinia";
 import { usePipelineStore } from "../stores/pipelineStore";
 import { useUserStore } from "../stores/userStore";
+import { validateDealChange, isChangeSatisfied } from "../utils/dealRules";
 import type { ConflictResolution, DealConflict } from "../types/pipeline";
 
 export default defineComponent({
@@ -26,6 +28,8 @@ export default defineComponent({
       return (
         this.latest.currentDeal.version !== this.reviewed.currentDeal.version ||
         this.latest.attemptedStage !== this.reviewed.attemptedStage ||
+        this.latest.attemptedFollowUp !== this.reviewed.attemptedFollowUp ||
+        this.latest.reopen !== this.reviewed.reopen ||
         this.latest.expectedVersion !== this.reviewed.expectedVersion ||
         this.latest.attemptedBy !== this.reviewed.attemptedBy
       );
@@ -39,6 +43,16 @@ export default defineComponent({
         !this.latest ||
         this.latest.attemptedBy !== this.userStore.currentUserId
       );
+    },
+    blockedReason(): string | null {
+      if (!this.reviewed) return null;
+      const change = {
+        stage: this.reviewed.attemptedStage,
+        nextFollowUpAt: this.reviewed.attemptedFollowUp,
+        reopen: this.reviewed.reopen,
+      };
+      if (isChangeSatisfied(this.reviewed.currentDeal, change)) return null;
+      return validateDealChange(this.reviewed.currentDeal, change);
     },
     teammate(): string {
       const id = this.reviewed?.currentDeal.updatedBy;
@@ -59,6 +73,7 @@ export default defineComponent({
     dialog.showModal();
   },
   methods: {
+    trapDialogFocus,
     reviewLatest() {
       const latest = this.latest;
       this.reviewed = latest
@@ -87,7 +102,13 @@ export default defineComponent({
       });
     },
     async resolve(resolution: ConflictResolution) {
-      if (!this.reviewed || this.unavailable || this.changed) return;
+      if (
+        !this.reviewed ||
+        this.unavailable ||
+        this.changed ||
+        (resolution === "APPLY_MY_CHANGE" && this.blockedReason)
+      )
+        return;
       this.saving = true;
       this.message = "";
       let shouldClose = false;
@@ -115,6 +136,15 @@ export default defineComponent({
       }
       if (shouldClose) this.close();
     },
+    formatFollowUp(value: string | null): string {
+      return value
+        ? new Date(value).toLocaleDateString(undefined, {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+          })
+        : "No follow-up";
+    },
     formatDate(value: string): string {
       const date = new Date(value);
       return Number.isNaN(date.getTime())
@@ -127,6 +157,7 @@ export default defineComponent({
 
 <template>
   <dialog
+    @keydown="trapDialogFocus"
     ref="dialog"
     class="conflict-dialog"
     aria-labelledby="conflict-title"
@@ -149,6 +180,10 @@ export default defineComponent({
         <div class="choice latest">
           <span class="label">Latest saved stage</span>
           <strong>{{ reviewed.currentDeal.stage }}</strong>
+          <span class="detail"
+            >Follow-up:
+            {{ formatFollowUp(reviewed.currentDeal.nextFollowUpAt) }}</span
+          >
           <span class="detail">Updated by {{ teammate }}</span>
           <span class="detail"
             >{{ formatDate(reviewed.currentDeal.updatedAt) }} · v{{
@@ -157,8 +192,12 @@ export default defineComponent({
           >
         </div>
         <div class="choice attempted">
-          <span class="label">Your requested stage</span>
-          <strong>{{ reviewed.attemptedStage }}</strong>
+          <span class="label">Your requested change</span>
+          <strong>{{ reviewed.attemptedStage ?? "Follow-up only" }}</strong>
+          <span v-if="reviewed.attemptedFollowUp !== undefined" class="detail"
+            >Follow-up: {{ formatFollowUp(reviewed.attemptedFollowUp) }}</span
+          >
+          <span v-if="reviewed.reopen" class="detail">Explicit reopen</span>
           <span class="detail">Not saved</span>
           <span class="detail">Based on v{{ reviewed.expectedVersion }}</span>
         </div>
@@ -189,6 +228,9 @@ export default defineComponent({
     >
       Switch back to the salesperson who attempted this update to resolve it.
     </p>
+    <p v-if="blockedReason" class="warning" role="status">
+      {{ blockedReason }} Keep latest to resolve this request.
+    </p>
     <p v-if="message" role="alert" class="warning">{{ message }}</p>
     <p v-if="saving" role="status" class="explanation">Saving your decision…</p>
     <div class="footer">
@@ -212,7 +254,7 @@ export default defineComponent({
       <button
         type="button"
         class="primary"
-        :disabled="unavailable || changed"
+        :disabled="unavailable || changed || !!blockedReason"
         @click="resolve('APPLY_MY_CHANGE')"
       >
         Apply my change

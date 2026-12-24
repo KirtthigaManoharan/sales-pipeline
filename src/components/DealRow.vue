@@ -5,9 +5,11 @@ import { usePipelineStore } from "../stores/pipelineStore";
 import { useUserStore } from "../stores/userStore";
 import type { Deal, DealStage } from "../types/deal";
 import StageSelect from "./StageSelect.vue";
-const currency = new Intl.NumberFormat("en-US", {
+import DealEditDialog from "./DealEditDialog.vue";
+import { isClosedStage } from "../utils/dealRules";
+const currency = new Intl.NumberFormat("en-IN", {
   style: "currency",
-  currency: "USD",
+  currency: "INR",
   maximumFractionDigits: 0,
 });
 const dateFormat = new Intl.DateTimeFormat(undefined, {
@@ -16,7 +18,15 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 });
 export default defineComponent({
-  components: { StageSelect },
+  components: { StageSelect, DealEditDialog },
+  data: () => ({
+    editor: null as null | {
+      mode: "follow-up" | "reopen";
+      version: number;
+      initialDate: string | null;
+    },
+    editorOpener: null as HTMLElement | null,
+  }),
   props: { deal: { type: Object as PropType<Deal>, required: true } },
   computed: {
     ...mapStores(usePipelineStore, useUserStore),
@@ -43,6 +53,16 @@ export default defineComponent({
         ["NETWORK_FAILURE", "STORAGE_ERROR"].includes(this.failure.error.code)
       );
     },
+    closed(): boolean {
+      return isClosedStage(this.deal.stage);
+    },
+    editDisabled(): boolean {
+      return (
+        this.pending ||
+        this.pipelineStore.isBulkUpdating ||
+        Boolean(this.failure)
+      );
+    },
     followUpOverdue(): boolean {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -60,8 +80,55 @@ export default defineComponent({
     date(value: string | null) {
       return value ? dateFormat.format(new Date(value)) : "—";
     },
+    openEditor(mode: "follow-up" | "reopen") {
+      if (this.editDisabled || (mode === "reopen") !== this.closed) return;
+      this.editorOpener =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      this.editor = {
+        mode,
+        version: this.deal.version,
+        initialDate: this.deal.nextFollowUpAt,
+      };
+    },
+    closeEditor() {
+      this.editor = null;
+    },
+    async saveEdit(date: string | null) {
+      const editor = this.editor;
+      if (!editor) return;
+      const opener = this.editorOpener;
+      try {
+        if (editor.mode === "reopen") {
+          await this.pipelineStore.reopenDeal(
+            this.deal.id,
+            date,
+            editor.version,
+          );
+        } else {
+          await this.pipelineStore.updateDealFollowUp(
+            this.deal.id,
+            date,
+            editor.version,
+          );
+        }
+      } finally {
+        await this.$nextTick();
+        this.restoreFocus(opener);
+      }
+    },
+    time(value: string): string {
+      return new Date(value).toLocaleTimeString(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    },
     async move(stage: DealStage) {
-      const focusedElement = document.activeElement;
+      const focusedElement =
+        (this.$el as HTMLElement).querySelector<HTMLElement>(
+          '[role="combobox"]',
+        ) ?? document.activeElement;
 
       try {
         await this.pipelineStore.updateDealStage(this.deal.id, stage);
@@ -95,8 +162,16 @@ export default defineComponent({
         return;
       }
 
-      // The row or control may have disappeared after saving.
-      document.getElementById("deals-table-region")?.focus();
+      // When an action becomes disabled, prefer the row's next useful
+      // action. Fall back to the table region if the row left the view.
+      const row = this.$el as HTMLElement;
+      const next = row.isConnected
+        ? row.querySelector<HTMLElement>(
+            'button.retry:not(:disabled), button.row-link:not(:disabled), [role="combobox"]:not(:disabled)',
+          )
+        : null;
+      if (next) next.focus();
+      else document.getElementById("deals-table-region")?.focus();
     },
   },
 });
@@ -117,6 +192,7 @@ export default defineComponent({
       <div class="secondary">{{ deal.company }} · {{ deal.id }}</div>
     </td>
     <td class="money">{{ money(deal.value) }}</td>
+    <td class="licences">{{ deal.licences.toLocaleString("en-IN") }}</td>
     <td>
       <span class="owner">{{ ownerName }}</span>
     </td>
@@ -124,19 +200,53 @@ export default defineComponent({
       <StageSelect
         :stage="deal.stage"
         :deal-name="`${deal.name}, ${deal.id}`"
-        :disabled="
-          pending ||
-          pipelineStore.isBulkUpdating ||
-          failure?.error.code === 'CONFLICT'
-        "
+        :disabled="editDisabled || closed"
         @change="move"
       />
+      <button
+        v-if="closed"
+        type="button"
+        class="row-link"
+        :disabled="editDisabled"
+        :aria-label="`Reopen deal ${deal.id}`"
+        @click="openEditor('reopen')"
+      >
+        Reopen
+      </button>
     </td>
     <td :class="{ overdue: followUpOverdue }">
-      {{ date(deal.nextFollowUpAt)
-      }}<span v-if="followUpOverdue" class="secondary overdue">Overdue</span>
+      <span v-if="closed" class="secondary">—</span>
+      <button
+        v-else
+        type="button"
+        class="follow-up-button"
+        :disabled="editDisabled"
+        :aria-label="`Edit follow-up for ${deal.id}: ${date(deal.nextFollowUpAt)}`"
+        @click="openEditor('follow-up')"
+      >
+        {{ deal.nextFollowUpAt ? date(deal.nextFollowUpAt) : "Set date" }}
+        <span aria-hidden="true" class="edit-mark">✎</span>
+      </button>
+      <span v-if="followUpOverdue" class="secondary overdue">Overdue</span>
+      <DealEditDialog
+        v-if="editor"
+        :deal-name="deal.name"
+        :deal-id="deal.id"
+        :mode="editor.mode"
+        :initial-date="editor.initialDate"
+        @save="saveEdit"
+        @close="closeEditor"
+      />
     </td>
-    <td>{{ date(deal.updatedAt) }}</td>
+    <td>
+      <time
+        :datetime="deal.updatedAt"
+        :title="new Date(deal.updatedAt).toLocaleString()"
+      >
+        {{ date(deal.updatedAt) }}
+        <span class="secondary">{{ time(deal.updatedAt) }}</span>
+      </time>
+    </td>
     <td class="status-cell">
       <span v-if="pending" class="saving"
         ><span class="spinner" aria-hidden="true"></span> Saving…</span
@@ -205,6 +315,9 @@ input[type="checkbox"] {
 .failed {
   color: #b91c1c;
 }
+.secondary{
+  padding: 0px 10px;
+}
 .saved {
   color: #15803d;
 }
@@ -213,6 +326,40 @@ input[type="checkbox"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+.licences {
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.row-link {
+  display: block;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  min-height: 24px;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 650;
+}
+.follow-up-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 7px;
+  font-size: 12px;
+  color: inherit;
+  border: 1px solid transparent;
+  background: transparent;
+}
+.follow-up-button:hover:not(:disabled) {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+.edit-mark {
+  color: #64748b;
+  font-size: 15px;
 }
 .status-cell {
   min-width: 110px;

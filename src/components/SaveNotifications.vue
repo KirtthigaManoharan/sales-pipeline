@@ -4,14 +4,22 @@ import { mapStores } from "pinia";
 import { usePipelineStore } from "../stores/pipelineStore";
 import { useUserStore } from "../stores/userStore";
 import type { FailedStageUpdate } from "../types/pipeline";
+import StyledSelect from "./StyledSelect.vue";
 
 const ISSUE_PAGE_SIZE = 10;
+const ISSUE_FILTER_OPTIONS = [
+  { value: "all", label: "All issues" },
+  { value: "conflict", label: "Conflicts only" },
+  { value: "failed", label: "Other failed saves" },
+] as const;
 
 export default defineComponent({
+  components: { StyledSelect },
   emits: { "review-conflict": (dealId: string) => Boolean(dealId) },
   data() {
     return {
       page: 1,
+      issueFilterOptions: ISSUE_FILTER_OPTIONS,
       filter: "all" as "all" | "conflict" | "failed",
       notice: "",
       retrying: false,
@@ -75,6 +83,11 @@ export default defineComponent({
     },
   },
   methods: {
+    changeIssueFilter(value: string) {
+      if (value === "all" || value === "conflict" || value === "failed") {
+        this.filter = value;
+      }
+    },
     dealLabel(id: string): string {
       const deal = this.pipelineStore.getDeal(id);
       return deal ? deal.name + " · " + deal.company : id;
@@ -84,6 +97,22 @@ export default defineComponent({
         failure.error.code === "NETWORK_FAILURE" ||
         failure.error.code === "STORAGE_ERROR"
       );
+    },
+    requestLabel(failure: FailedStageUpdate): string {
+      const parts: string[] = [];
+      if (failure.targetStage)
+        parts.push(
+          failure.reopen
+            ? `Reopen to ${failure.targetStage}`
+            : failure.targetStage,
+        );
+      if (failure.nextFollowUpAt !== undefined)
+        parts.push(
+          failure.nextFollowUpAt
+            ? `Follow-up: ${new Date(failure.nextFollowUpAt).toLocaleDateString()}`
+            : "Clear follow-up",
+        );
+      return parts.join(" · ");
     },
     errorLabel(failure: FailedStageUpdate): string {
       switch (failure.error.code) {
@@ -111,23 +140,23 @@ export default defineComponent({
       } finally {
         this.retrying = false;
         // The retry button may have disappeared when the issue was resolved.
-        this.$nextTick(() =>
+        this.$nextTick(() => {
+          if (document.activeElement !== document.body) return;
           (
             document.getElementById("save-issues-heading") ??
             document.querySelector<HTMLElement>(".table-region")
-          )?.focus(),
-        );
+          )?.focus();
+        });
       }
     },
     review(id: string) {
       if (!this.blocked) this.$emit("review-conflict", id);
     },
     dismiss(id: string) {
-      // Non-retryable validation/storage-record errors only. No silent
-      // dismissal of a conflict or recoverable network failure.
+      // Explicitly discard an unsaved non-conflict request, never a committed deal.
       if (this.blocked) return;
       this.pipelineStore.dismissFailedUpdate(id);
-      this.notice = "Issue dismissed. No stage change was saved.";
+      this.notice = "Unsaved request discarded.";
       this.$nextTick(() =>
         (
           document.getElementById("save-issues-heading") ??
@@ -140,6 +169,13 @@ export default defineComponent({
 </script>
 
 <template>
+  <p class="sr-only" role="status">
+    {{
+      ownFailures.length
+        ? `${ownFailures.length} unresolved save issues, ${conflictCount} conflicts`
+        : ""
+    }}
+  </p>
   <section
     v-if="
       ownFailures.length ||
@@ -179,14 +215,16 @@ export default defineComponent({
         </p>
         <template v-if="ownFailures.length">
           <div class="filter-line">
-            <label
-              >Show
-              <select v-model="filter">
-                <option value="all">All issues</option>
-                <option value="conflict">Conflicts only</option>
-                <option value="failed">Other failed saves</option>
-              </select></label
-            >
+            <div class="issue-filter">
+              <span>Show</span>
+              <StyledSelect
+                variant="plain"
+                :value="filter"
+                :options="issueFilterOptions"
+                accessible-label="Filter save issues"
+                @change="changeIssueFilter"
+              />
+            </div>
             <span
               >{{ filteredFailures.length.toLocaleString() }} matching
               issues</span
@@ -225,13 +263,15 @@ export default defineComponent({
                 Retry save
               </button>
               <button
-                v-else
+                v-if="failure.error.code !== 'CONFLICT'"
                 type="button"
-                :disabled="blocked"
-                :aria-label="`Dismiss issue for ${failure.dealId}`"
+                :disabled="
+                  blocked || pipelineStore.isDealPending(failure.dealId)
+                "
+                :aria-label="`Discard unsaved request for ${failure.dealId}`"
                 @click="dismiss(failure.dealId)"
               >
-                Dismiss issue
+                Discard request
               </button>
             </li>
           </ul>
@@ -322,6 +362,14 @@ summary strong {
   justify-content: space-between;
   font-size: 12px;
 }
+.issue-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.issue-filter :deep(.styled-select-trigger) {
+  min-height: 32px;
+}
 .issue-list {
   list-style: none;
   margin: 8px 0;
@@ -332,10 +380,10 @@ summary strong {
 }
 .issue-list li {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: end;
+  justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 20px;
   padding: 10px 12px;
 }
 .issue-list li + li {
@@ -354,8 +402,7 @@ summary strong {
 .issue-description .reason {
   color: #b91c1c;
 }
-button,
-select {
+button {
   font: inherit;
   font-size: 12px;
   min-height: 32px;
@@ -371,7 +418,6 @@ button:disabled {
   cursor: not-allowed;
 }
 button:focus-visible,
-select:focus-visible,
 summary:focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 3px;

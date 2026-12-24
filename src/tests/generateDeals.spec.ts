@@ -47,6 +47,25 @@ describe("Sales Pipeline dataset", () => {
     expect(deals.every((deal) => userIds.has(deal.ownerId))).toBe(true);
   });
 
+  it("preserves the seed's owner/stage distribution for large bulk regression", () => {
+    const priya = deals.filter((deal) => deal.ownerId === "user-1");
+    expect(priya).toHaveLength(2537);
+    expect(
+      priya.filter((deal) => deal.stage === "Won" || deal.stage === "Lost"),
+    ).toHaveLength(362);
+    expect(
+      priya.filter((deal) => deal.stage !== "Won" && deal.stage !== "Lost"),
+    ).toHaveLength(2175);
+  });
+
+  it("generates a positive whole licence count for every deal", () => {
+    expect(
+      deals.every(
+        (deal) => Number.isSafeInteger(deal.licences) && deal.licences > 0,
+      ),
+    ).toBe(true);
+  });
+
   it("initializes every deal with version 1", () => {
     expect(deals.every((deal) => deal.version === 1)).toBe(true);
   });

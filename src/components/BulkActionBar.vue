@@ -1,21 +1,27 @@
 <script lang="ts">
+import { trapDialogFocus } from "../utils/dialogFocus";
 import { defineComponent } from "vue";
 import { mapStores } from "pinia";
 import { usePipelineStore } from "../stores/pipelineStore";
 import { useUserStore } from "../stores/userStore";
+import { isClosedStage } from "../utils/dealRules";
 import { PIPELINE_STAGES } from "../constants/pipeline";
 import type { DealStage } from "../types/deal";
+import StyledSelect from "./StyledSelect.vue";
+import { STAGE_OPTIONS } from "../constants/stageSelectOptions";
 
 export default defineComponent({
+  components: { StyledSelect },
   data() {
     return {
-      stages: PIPELINE_STAGES,
+      stageOptions: STAGE_OPTIONS,
       targetStage: "" as DealStage | "",
       snapshotTarget: "" as DealStage | "",
       snapshotVersions: new Map<string, number>(),
       snapshotActor: "",
       snapshotFilters: "",
       snapshotAlreadyThere: 0,
+      snapshotClosed: 0,
       dialogError: "",
       actionNotice: "",
       isSubmitting: false,
@@ -63,6 +69,8 @@ export default defineComponent({
           failure &&
           failure.updatedBy === this.userStore.currentUserId &&
           failure.targetStage === summary.targetStage &&
+          !failure.reopen &&
+          failure.nextFollowUpAt === undefined &&
           (failure.error.code === "NETWORK_FAILURE" ||
             failure.error.code === "STORAGE_ERROR")
         )
@@ -72,17 +80,45 @@ export default defineComponent({
     },
   },
   methods: {
+    trapDialogFocus,
     number(value: number): string {
       return value.toLocaleString();
+    },
+    changeTargetStage(value: string) {
+      if (!this.busy && PIPELINE_STAGES.includes(value as DealStage)) {
+        this.targetStage = value as DealStage;
+      }
     },
     selectAll() {
       this.pipelineStore.selectAllMatchingDeals();
       this.actionNotice = "";
+      this.$nextTick(() => {
+        if (document.activeElement === document.body)
+          this.$refs.destination instanceof HTMLElement &&
+            this.$refs.destination
+              .querySelector<HTMLElement>('[role="combobox"]')
+              ?.focus();
+      });
+    },
+    clearSelection() {
+      this.pipelineStore.clearSelection();
+      this.$nextTick(() => {
+        if (document.activeElement === document.body)
+          document.getElementById("deals-table-region")?.focus();
+      });
+    },
+    dismissSummary() {
+      this.pipelineStore.dismissBulkSummary();
+      this.$nextTick(() => {
+        if (document.activeElement === document.body)
+          document.getElementById("deals-table-region")?.focus();
+      });
     },
     openConfirmation() {
       if (!this.canReview || !this.targetStage) return;
       const versions = new Map<string, number>();
       let alreadyThere = 0;
+      let closed = 0;
       for (const id of this.pipelineStore.getSelectedDealIds()) {
         const deal = this.pipelineStore.getDeal(id);
         if (!deal) {
@@ -92,12 +128,14 @@ export default defineComponent({
         }
         versions.set(id, deal.version);
         if (deal.stage === this.targetStage) alreadyThere++;
+        else if (isClosedStage(deal.stage)) closed++;
       }
       this.snapshotVersions = versions;
       this.snapshotTarget = this.targetStage;
       this.snapshotActor = this.userStore.currentUserId;
       this.snapshotFilters = JSON.stringify(this.pipelineStore.filters);
       this.snapshotAlreadyThere = alreadyThere;
+      this.snapshotClosed = closed;
       this.dialogError = "";
       this.actionNotice = "";
       const dialog = this.$refs.confirmDialog as HTMLDialogElement;
@@ -216,16 +254,17 @@ export default defineComponent({
       </button>
     </div>
     <div class="actions">
-      <select
-        v-model="targetStage"
-        aria-label="Destination stage for selected deals"
-        :disabled="busy"
-      >
-        <option value="" disabled>Choose stage</option>
-        <option v-for="stage in stages" :key="stage" :value="stage">
-          {{ stage }}
-        </option>
-      </select>
+      <div ref="destination" class="bulk-destination">
+        <StyledSelect
+          variant="stage"
+          :value="targetStage"
+          :options="stageOptions"
+          accessible-label="Destination stage for selected deals"
+          placeholder="Choose stage"
+          :disabled="busy"
+          @change="changeTargetStage"
+        />
+      </div>
       <button
         type="button"
         class="primary"
@@ -238,7 +277,7 @@ export default defineComponent({
         type="button"
         class="text-button"
         :disabled="busy"
-        @click="pipelineStore.clearSelection()"
+        @click="clearSelection"
       >
         Clear
       </button>
@@ -305,8 +344,8 @@ export default defineComponent({
         >
       </div>
       <p class="caption" v-if="pipelineStore.bulkSummary.skippedCount">
-        Skipped deals were already in this stage, unavailable, pending, or no
-        longer matched your filters.
+        Skipped deals were closed, already in the destination stage,
+        unavailable, pending, unresolved, or no longer matched your filters.
       </p>
       <div class="actions summary-actions">
         <button
@@ -328,7 +367,7 @@ export default defineComponent({
           type="button"
           class="text-button"
           :disabled="busy"
-          @click="pipelineStore.dismissBulkSummary()"
+          @click="dismissSummary"
         >
           Dismiss summary
         </button>
@@ -343,13 +382,15 @@ export default defineComponent({
   </section>
 
   <dialog
+    @keydown="trapDialogFocus"
     ref="confirmDialog"
     class="confirm-dialog"
     aria-labelledby="bulk-confirm-title"
     @close="afterDialogClose"
   >
     <h2 id="bulk-confirm-title">
-      Move {{ number(snapshotVersions.size) }} deals?
+      Move {{ number(snapshotVersions.size) }}
+      {{ snapshotVersions.size === 1 ? "deal" : "deals" }}?
     </h2>
     <p>
       The selected deals may be in different stages. Each eligible deal will
@@ -361,12 +402,16 @@ export default defineComponent({
     <p v-if="snapshotAlreadyThere">
       {{ number(snapshotAlreadyThere) }} already in this stage will be skipped.
     </p>
+    <p v-if="snapshotClosed">
+      {{ number(snapshotClosed) }} other closed deals will be skipped. Reopen
+      individually to change them.
+    </p>
     <p
       v-if="snapshotTarget === 'Won' || snapshotTarget === 'Lost'"
       class="warning"
     >
-      This will close the eligible deals. Verify the selection before
-      proceeding.
+      This will close the eligible deals and clear their follow-up dates. Verify
+      the selection before proceeding.
     </p>
     <p class="caption">
       Your current filters stay in place; deals that no longer match will leave
@@ -432,8 +477,7 @@ export default defineComponent({
   color: #64748b;
   line-height: 1.5;
 }
-button,
-select {
+button {
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -441,7 +485,12 @@ select {
   border-radius: 7px;
   padding: 7px 12px;
 }
-select,
+.bulk-destination :deep(.styled-select-trigger) {
+  width: 158px;
+  min-height: 36px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+}
 .secondary {
   background: #fff;
   border: 1px solid #cbd5e1;
@@ -458,13 +507,11 @@ select,
   color: #1d4ed8;
   padding-inline: 6px;
 }
-button:disabled,
-select:disabled {
+button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-button:focus-visible,
-select:focus-visible {
+button:focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 3px;
 }

@@ -17,6 +17,7 @@ import {
   NetworkError,
 } from "./networkSimulator";
 
+import { isValidFollowUp } from "../utils/dealRules";
 import { PIPELINE_STAGES } from "../constants/pipeline";
 import type { Deal } from "../types/deal";
 import type { User } from "../types/user";
@@ -44,13 +45,20 @@ function validateUpdateRequest(request: UpdateStageRequest): ApiError | null {
     };
   }
 
-  if (!PIPELINE_STAGES.includes(request.stage)) {
+  if (request.stage !== undefined && !PIPELINE_STAGES.includes(request.stage)) {
     return {
       code: "INVALID_INPUT",
       message: "Invalid pipeline stage",
     };
   }
 
+  if (
+    (request.stage === undefined && request.nextFollowUpAt === undefined) ||
+    (request.nextFollowUpAt !== undefined &&
+      !isValidFollowUp(request.nextFollowUpAt))
+  ) {
+    return { code: "INVALID_INPUT", message: "Invalid deal change" };
+  }
   if (
     !Number.isSafeInteger(request.expectedVersion) ||
     request.expectedVersion < 0
@@ -126,6 +134,12 @@ async function persistStageUpdate(
           code: "NOT_FOUND",
           message: "Deal not found",
         },
+      };
+
+    case "INVALID_INPUT":
+      return {
+        success: false,
+        error: { code: "INVALID_INPUT", message: result.message },
       };
 
     case "CONFLICT":

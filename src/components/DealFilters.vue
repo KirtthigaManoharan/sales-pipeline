@@ -50,7 +50,9 @@ export default defineComponent({
     },
 
     selectedOwner(): string {
-      return this.pipelineStore.filters.ownerIds[0] ?? "";
+      return this.pipelineStore.filters.quickFilter === "my-deals"
+        ? this.userStore.currentUserId
+        : (this.pipelineStore.filters.ownerIds[0] ?? "");
     },
 
     selectedStage(): string {
@@ -164,6 +166,7 @@ export default defineComponent({
     },
 
     handleOwnerChange(value: string): void {
+      if (this.pipelineStore.filters.quickFilter === "my-deals") return;
       this.pipelineStore.setFilters({
         ownerIds: value === "__all__" ? [] : [value],
       });
@@ -350,20 +353,22 @@ export default defineComponent({
       </div>
 
       <div class="select-field">
-        <label for="owner-filter">Owner</label>
+        <span class="filter-label">Owner</span>
 
         <StyledSelect
           variant="user"
           :value="selectedOwner || '__all__'"
           :options="ownerFilterOptions"
           accessibleLabel="Filter by owner"
-          :disabled="pipelineStore.isLoading || pipelineStore.isBulkUpdating"
+          :disabled="
+            isDisabled || pipelineStore.filters.quickFilter === 'my-deals'
+          "
           @change="handleOwnerChange"
         />
       </div>
 
       <div class="select-field">
-        <label for="stage-filter">Stage</label>
+        <span class="filter-label">Stage</span>
 
         <StyledSelect
           variant="stage"
@@ -647,7 +652,7 @@ export default defineComponent({
   background: white;
 }
 
-.select-field label {
+.select-field .filter-label {
   font-size: 12px;
   color: var(--color-muted);
   font-weight: 500;

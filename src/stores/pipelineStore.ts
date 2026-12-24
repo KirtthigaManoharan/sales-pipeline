@@ -1,6 +1,15 @@
 import { defineStore } from "pinia";
 import { shallowReactive, shallowRef } from "vue";
 import { getDeals, updateStage, bulkUpdateStage } from "../services/mockApi";
+import {
+  normalizeDeal,
+  projectDealChange,
+  validateDealChange,
+  isChangeSatisfied,
+  isClosedStage,
+  REOPEN_STAGE,
+  type DealChange,
+} from "../utils/dealRules";
 import { filterDeals, sortDeals } from "../utils/filterDeals";
 import { useUserStore } from "./userStore";
 import { subscribeToUpdates } from "../services/liveSync";
@@ -24,6 +33,14 @@ import type {
   DealConflict,
 } from "../types/pipeline";
 import type { ApiError } from "../types/api";
+
+function pendingChange(update: PendingStageUpdate): DealChange {
+  return {
+    stage: update.targetStage,
+    nextFollowUpAt: update.nextFollowUpAt,
+    reopen: update.reopen,
+  };
+}
 
 function createDefaultFilters(): DealFilters {
   return {
@@ -117,10 +134,7 @@ export const usePipelineStore = defineStore("pipeline", {
 
         deals.push(
           pendingUpdate
-            ? {
-                ...confirmedDeal,
-                stage: pendingUpdate.targetStage,
-              }
+            ? projectDealChange(confirmedDeal, pendingChange(pendingUpdate))
             : confirmedDeal,
         );
       }
@@ -387,12 +401,31 @@ export const usePipelineStore = defineStore("pipeline", {
     setFilters(filters: Partial<DealFilters>): void {
       this.clearSelection();
 
-      this.filters = {
-        ...this.filters,
-        ...filters,
-      };
+      const quickFilter = filters.quickFilter ?? this.filters.quickFilter;
+      const userId = useUserStore().currentUserId;
+      const ownerIds =
+        quickFilter === "my-deals"
+          ? [userId]
+          : filters.quickFilter !== undefined &&
+              filters.quickFilter !== this.filters.quickFilter
+            ? quickFilter === "all"
+              ? []
+              : [userId]
+            : (filters.ownerIds ?? this.filters.ownerIds);
 
+      this.filters = { ...this.filters, ...filters, ownerIds };
       this.rebuildView(true);
+    },
+
+    updateViewForCurrentUser(): void {
+      this.cancelPendingSearch();
+      this.setFilters({
+        searchQuery: this.searchInput,
+        ownerIds:
+          this.filters.quickFilter === "all"
+            ? this.filters.ownerIds
+            : [useUserStore().currentUserId],
+      });
     },
 
     cancelPendingSearch(): void {
@@ -508,10 +541,7 @@ export const usePipelineStore = defineStore("pipeline", {
 
       if (!pendingUpdate) return confirmedDeal;
 
-      return {
-        ...confirmedDeal,
-        stage: pendingUpdate.targetStage,
-      };
+      return projectDealChange(confirmedDeal, pendingChange(pendingUpdate));
     },
 
     isDealPending(dealId: string): boolean {
@@ -529,7 +559,7 @@ export const usePipelineStore = defineStore("pipeline", {
         return false;
       }
 
-      this.dealsById.set(deal.id, deal);
+      this.dealsById.set(deal.id, normalizeDeal(deal));
 
       return true;
     },
@@ -569,36 +599,84 @@ export const usePipelineStore = defineStore("pipeline", {
       dealId: string,
       targetStage: DealStage,
     ): Promise<boolean> {
-      if (this.isLoading || this.pendingUpdates.has(dealId)) {
+      return this.saveDealChange(dealId, { stage: targetStage });
+    },
+
+    async updateDealFollowUp(
+      dealId: string,
+      nextFollowUpAt: string | null,
+      expectedVersion: number,
+    ): Promise<boolean> {
+      return this.saveDealChange(dealId, { nextFollowUpAt }, expectedVersion);
+    },
+
+    async reopenDeal(
+      dealId: string,
+      nextFollowUpAt: string | null,
+      expectedVersion: number,
+    ): Promise<boolean> {
+      return this.saveDealChange(
+        dealId,
+        { stage: REOPEN_STAGE, reopen: true, nextFollowUpAt },
+        expectedVersion,
+      );
+    },
+
+    async saveDealChange(
+      dealId: string,
+      change: DealChange,
+      reviewedVersion?: number,
+    ): Promise<boolean> {
+      if (
+        this.isLoading ||
+        this.isBulkUpdating ||
+        this.pendingUpdates.has(dealId)
+      )
+        return false;
+      const deal = this.dealsById.get(dealId);
+      if (!deal) return false;
+
+      const pendingUpdate: PendingStageUpdate = {
+        dealId,
+        targetStage: change.stage,
+        nextFollowUpAt: change.nextFollowUpAt,
+        reopen: change.reopen,
+        expectedVersion: reviewedVersion ?? deal.version,
+        updatedBy: useUserStore().currentUserId,
+      };
+
+      if (pendingUpdate.expectedVersion !== deal.version) {
+        this.failedUpdates.set(dealId, {
+          ...pendingUpdate,
+          error: {
+            code: "CONFLICT",
+            message: "Deal changed while you were editing",
+            currentDeal: deal,
+          },
+        });
         return false;
       }
 
-      const deal = this.dealsById.get(dealId);
-
-      if (!deal) return false;
-
-      if (deal.stage === targetStage) {
+      const validationError = validateDealChange(deal, change);
+      if (validationError) {
+        this.failedUpdates.set(dealId, {
+          ...pendingUpdate,
+          error: { code: "INVALID_INPUT", message: validationError },
+        });
+        return false;
+      }
+      if (isChangeSatisfied(deal, change)) {
         this.failedUpdates.delete(dealId);
         return true;
       }
 
-      const userStore = useUserStore();
-
-      const pendingUpdate: PendingStageUpdate = {
-        dealId,
-        targetStage,
-        expectedVersion: deal.version,
-        updatedBy: userStore.currentUserId,
-      };
-
       this.failedUpdates.delete(dealId);
-
       this.pendingUpdates.set(dealId, pendingUpdate);
 
       try {
         const response = await updateStage({
           dealId,
-          stage: targetStage,
+          ...change,
           expectedVersion: pendingUpdate.expectedVersion,
           updatedBy: pendingUpdate.updatedBy,
         });
@@ -645,6 +723,7 @@ export const usePipelineStore = defineStore("pipeline", {
     },
 
     async retryDealUpdate(dealId: string): Promise<boolean> {
+      if (this.isLoading || this.isBulkUpdating) return false;
       const failedUpdate = this.failedUpdates.get(dealId);
 
       if (!failedUpdate) return false;
@@ -669,7 +748,7 @@ export const usePipelineStore = defineStore("pipeline", {
 
       if (!currentDeal) return false;
 
-      if (currentDeal.stage === failedUpdate.targetStage) {
+      if (isChangeSatisfied(currentDeal, pendingChange(failedUpdate))) {
         this.failedUpdates.delete(dealId);
         return true;
       }
@@ -687,7 +766,11 @@ export const usePipelineStore = defineStore("pipeline", {
         return false;
       }
 
-      return this.updateDealStage(dealId, failedUpdate.targetStage);
+      return this.saveDealChange(
+        dealId,
+        pendingChange(failedUpdate),
+        failedUpdate.expectedVersion,
+      );
     },
 
     startLiveSync(): void {
@@ -730,6 +813,14 @@ export const usePipelineStore = defineStore("pipeline", {
     },
 
     dismissFailedUpdate(dealId: string): void {
+      const failure = this.failedUpdates.get(dealId);
+      if (
+        this.isBulkUpdating ||
+        this.pendingUpdates.has(dealId) ||
+        failure?.updatedBy !== useUserStore().currentUserId ||
+        failure?.error.code === "CONFLICT"
+      )
+        return;
       this.failedUpdates.delete(dealId);
     },
 
@@ -787,7 +878,10 @@ export const usePipelineStore = defineStore("pipeline", {
             !deal ||
             (dealIds === undefined && !matchingSelectedIds.has(dealId)) ||
             deal.stage === targetStage ||
-            this.pendingUpdates.has(dealId)
+            isClosedStage(deal.stage) ||
+            this.pendingUpdates.has(dealId) ||
+            (dealIds === undefined && this.failedUpdates.has(dealId)) ||
+            this.failedUpdates.get(dealId)?.error.code === "CONFLICT"
           ) {
             this.bulkProgress.skippedCount++;
             this.bulkProgress.processedCount++;
@@ -1005,7 +1099,9 @@ export const usePipelineStore = defineStore("pipeline", {
 
         if (
           failedUpdate.updatedBy !== userStore.currentUserId ||
-          failedUpdate.targetStage !== targetStage
+          failedUpdate.targetStage !== targetStage ||
+          failedUpdate.reopen ||
+          failedUpdate.nextFollowUpAt !== undefined
         ) {
           continue;
         }
@@ -1068,6 +1164,8 @@ export const usePipelineStore = defineStore("pipeline", {
       return {
         dealId,
         attemptedStage: failedUpdate.targetStage,
+        attemptedFollowUp: failedUpdate.nextFollowUpAt,
+        reopen: failedUpdate.reopen,
         expectedVersion: failedUpdate.expectedVersion,
         attemptedBy: failedUpdate.updatedBy,
         currentDeal,
@@ -1104,20 +1202,21 @@ export const usePipelineStore = defineStore("pipeline", {
         return false;
       }
 
-      // The requested stage is already saved
-      if (conflict.currentDeal.stage === conflict.attemptedStage) {
-        this.failedUpdates.delete(dealId);
+      // Ensure the user reviewed the latest version, and apply only fields
+      // originally requested (a date-only retry never overwrites the stage).
+      if (conflict.currentDeal.version !== reviewedVersion) return false;
 
+      const change: DealChange = {
+        stage: conflict.attemptedStage,
+        nextFollowUpAt: conflict.attemptedFollowUp,
+        reopen: conflict.reopen,
+      };
+      if (isChangeSatisfied(conflict.currentDeal, change)) {
+        this.failedUpdates.delete(dealId);
         return true;
       }
-
-      // Ensure the user reviewed the latest version
-      if (conflict.currentDeal.version !== reviewedVersion) {
-        return false;
-      }
-
-      // Option 2: Explicitly apply the user's change
-      return this.updateDealStage(dealId, conflict.attemptedStage);
+      if (validateDealChange(conflict.currentDeal, change)) return false;
+      return this.saveDealChange(dealId, change, reviewedVersion);
     },
   },
 });

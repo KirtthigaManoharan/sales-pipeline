@@ -7,6 +7,7 @@ export interface Deal {
   name: string;
   company: string;
   value: number;
+  licences: number;
   ownerId: string;
   stage: DealStage;
   nextFollowUpAt: string | null;

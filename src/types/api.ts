@@ -29,7 +29,9 @@ export type ApiResponse<T> =
 // Individual stage update
 export interface UpdateStageRequest {
   dealId: string;
-  stage: DealStage;
+  stage?: DealStage;
+  nextFollowUpAt?: string | null;
+  reopen?: boolean;
   expectedVersion: number;
   updatedBy: string;
 }

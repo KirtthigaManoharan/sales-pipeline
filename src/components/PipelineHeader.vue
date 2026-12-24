@@ -41,12 +41,7 @@ export default defineComponent({
       this.userStore.switchUser(userId);
       this.simulationStore.syncConfiguration();
 
-      this.pipelineStore.cancelPendingSearch();
-      this.pipelineStore.clearSelection();
-
-      this.pipelineStore.setFilters({
-        searchQuery: this.pipelineStore.searchInput,
-      });
+      this.pipelineStore.updateViewForCurrentUser();
     },
   },
 });
@@ -76,7 +71,7 @@ export default defineComponent({
 
       <div>
         <h1>Sales Pipeline</h1>
-        <p>Manage deals and collaborate with your team</p>
+        <p>Track opportunities, prioritize follow-ups and close deals.</p>
       </div>
     </div>
 

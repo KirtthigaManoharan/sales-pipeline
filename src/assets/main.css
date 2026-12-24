@@ -87,9 +87,9 @@ button {
   padding: 8px 14px;
 }
 
-button:hover:not(:disabled) {
+/* button:hover:not(:disabled) {
   background: #f1f5f9;
-}
+} */
 
 .primary-button {
   background: var(--color-primary);

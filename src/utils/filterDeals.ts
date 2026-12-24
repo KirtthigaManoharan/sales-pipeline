@@ -97,7 +97,11 @@ export function filterDeals(
       continue;
     }
 
-    if (selectedOwners.size > 0 && !selectedOwners.has(deal.ownerId)) {
+    if (
+      filters.quickFilter !== "my-deals" &&
+      selectedOwners.size > 0 &&
+      !selectedOwners.has(deal.ownerId)
+    ) {
       continue;
     }
 

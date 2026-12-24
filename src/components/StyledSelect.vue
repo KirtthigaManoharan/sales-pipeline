@@ -1,5 +1,5 @@
 <script lang="ts">
-import { defineComponent, type PropType } from 'vue'
+import { defineComponent, type PropType } from "vue";
 import {
   SelectRoot,
   SelectTrigger,
@@ -12,14 +12,14 @@ import {
   SelectItemIndicator,
   SelectScrollUpButton,
   SelectScrollDownButton,
-} from 'reka-ui'
+} from "reka-ui";
 
 interface SelectOption {
-  value: string
-  label: string
-  color?: string
-  background?: string
-  initials?: string
+  value: string;
+  label: string;
+  color?: string;
+  background?: string;
+  initials?: string;
 }
 
 export default defineComponent({
@@ -43,9 +43,10 @@ export default defineComponent({
       required: true,
     },
     accessibleLabel: { type: String, required: true },
+    placeholder: { type: String, default: "Choose an option" },
     variant: {
-      type: String as PropType<'stage' | 'user'>,
-      default: 'user',
+      type: String as PropType<"stage" | "user" | "plain">,
+      default: "user",
     },
     disabled: Boolean,
   },
@@ -53,30 +54,31 @@ export default defineComponent({
     change: (_value: string) => true,
   },
   data() {
-    return { isOpen: false }
+    return { isOpen: false };
   },
   computed: {
     selectedOption(): SelectOption | undefined {
-      return this.options.find(option => option.value === this.value)
+      return this.options.find((option) => option.value === this.value);
     },
   },
   watch: {
     disabled(value: boolean) {
-      if (value) this.isOpen = false
+      if (value) this.isOpen = false;
     },
   },
   methods: {
     onValueChange(value: unknown) {
       if (
         this.disabled ||
-        typeof value !== 'string' ||
+        typeof value !== "string" ||
         value === this.value ||
-        !this.options.some(option => option.value === value)
-      ) return
-      this.$emit('change', value)
+        !this.options.some((option) => option.value === value)
+      )
+        return;
+      this.$emit("change", value);
     },
   },
-})
+});
 </script>
 
 <template>
@@ -89,14 +91,19 @@ export default defineComponent({
     <SelectTrigger
       class="styled-select-trigger"
       :class="`styled-select-trigger--${variant}`"
-      :aria-label="`${accessibleLabel}: ${selectedOption?.label ?? 'Choose an option'}`"      :style="{
+      :aria-label="`${accessibleLabel}: ${selectedOption?.label ?? placeholder}`"
+      :style="{
         '--option-ink': selectedOption?.color ?? '#475569',
         '--option-tint': selectedOption?.background ?? '#ffffff',
       }"
     >
-      <span v-if="variant === 'stage'" class="option-dot" aria-hidden="true"></span>
-      <SelectValue class="trigger-value">
-        {{ selectedOption?.label ?? 'Choose an option' }}
+      <span
+        v-if="variant === 'stage' && selectedOption"
+        class="option-dot"
+        aria-hidden="true"
+      ></span>
+      <SelectValue class="trigger-value" :placeholder="placeholder">
+        {{ selectedOption?.label ?? placeholder }}
       </SelectValue>
       <span class="select-chevron" aria-hidden="true"></span>
     </SelectTrigger>
@@ -128,10 +135,23 @@ export default defineComponent({
               '--option-tint': option.background ?? '#f1f5f9',
             }"
           >
-            <span v-if="variant === 'stage'" class="option-dot menu-dot" aria-hidden="true"></span>
-            <span v-else class="option-avatar" aria-hidden="true">{{ option.initials }}</span>
-            <SelectItemText class="option-label">{{ option.label }}</SelectItemText>
-            <SelectItemIndicator class="option-check" aria-hidden="true">✓</SelectItemIndicator>
+            <span
+              v-if="variant === 'stage'"
+              class="option-dot menu-dot"
+              aria-hidden="true"
+            ></span>
+            <span
+              v-else-if="variant === 'user'"
+              class="option-avatar"
+              aria-hidden="true"
+              >{{ option.initials }}</span
+            >
+            <SelectItemText class="option-label">{{
+              option.label
+            }}</SelectItemText>
+            <SelectItemIndicator class="option-check" aria-hidden="true"
+              >✓</SelectItemIndicator
+            >
           </SelectItem>
         </SelectViewport>
         <SelectScrollDownButton class="select-scroll">
@@ -162,7 +182,9 @@ export default defineComponent({
   line-height: 1.4;
   cursor: pointer;
   vertical-align: middle;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
 }
 .styled-select-trigger--stage {
   width: 150px;
@@ -170,7 +192,16 @@ export default defineComponent({
   color: var(--option-ink);
   border-color: color-mix(in srgb, var(--option-ink) 18%, transparent);
 }
-.styled-select-trigger--user { width: 165px; min-height: 36px; }
+.styled-select-trigger--plain {
+  width: 172px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+}
+.styled-select-trigger--user {
+  width: 165px;
+  min-height: 36px;
+}
 .styled-select-trigger:hover:not(:disabled),
 .styled-select-trigger[data-state="open"] {
   border-color: #93c5fd;
@@ -179,8 +210,9 @@ export default defineComponent({
   outline: 2px solid #2563eb;
   outline-offset: 2px;
 }
-.styled-select-trigger:disabled, .styled-select-trigger[data-disabled] {
-  opacity: .65;
+.styled-select-trigger:disabled,
+.styled-select-trigger[data-disabled] {
+  opacity: 0.65;
   cursor: not-allowed;
 }
 .trigger-value {
@@ -197,7 +229,8 @@ export default defineComponent({
   border-radius: 50%;
   background: var(--option-ink);
 }
-.select-chevron, .scroll-chevron {
+.select-chevron,
+.scroll-chevron {
   flex-shrink: 0;
   width: 6px;
   height: 6px;
@@ -235,9 +268,20 @@ export default defineComponent({
   color: #1e3a8a;
   box-shadow: inset 0 0 0 1px #bfdbfe;
 }
-.styled-select-option[data-disabled] { opacity: .5; cursor: not-allowed; }
-.menu-dot { flex-basis: 8px; height: 8px; }
-.option-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.styled-select-option[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.menu-dot {
+  flex-basis: 8px;
+  height: 8px;
+}
+.option-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .option-avatar {
   display: grid;
   place-items: center;
@@ -272,10 +316,7 @@ export default defineComponent({
   flex-direction: column;
   width: max(184px, var(--reka-select-trigger-width, 184px));
   max-width: 280px;
-  max-height: min(
-    340px,
-    var(--reka-select-content-available-height, 340px)
-  );
+  max-height: min(340px, var(--reka-select-content-available-height, 340px));
   overflow: hidden;
   box-sizing: border-box;
   background: #ffffff;
@@ -290,10 +331,7 @@ export default defineComponent({
 
 :global(.styled-select-menu--user) {
   width: 230px;
-  max-height: min(
-    330px,
-    var(--reka-select-content-available-height, 330px)
-  );
+  max-height: min(330px, var(--reka-select-content-available-height, 330px));
 }
 
 :global(.styled-select-menu .select-viewport) {
@@ -304,9 +342,15 @@ export default defineComponent({
   overscroll-behavior: contain;
 }
 @media (prefers-reduced-motion: reduce) {
-  .styled-select-trigger, .select-chevron { transition: none; }
+  .styled-select-trigger,
+  .select-chevron {
+    transition: none;
+  }
 }
 @media (forced-colors: active) {
-  .styled-select-option[data-highlighted] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .styled-select-option[data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 </style>

@@ -10,6 +10,7 @@ export default defineComponent({
     columns: [
       { label: "Deal / Company", field: "name" },
       { label: "Value", field: "value" },
+      { label: "Licences", field: "licences" },
       { label: "Owner", field: null },
       { label: "Stage", field: "stage" },
       { label: "Follow-up", field: "nextFollowUpAt" },
@@ -100,7 +101,7 @@ export default defineComponent({
           :deal="deal"
         />
         <tr v-if="!pipelineStore.paginatedDeals.length">
-          <td colspan="8" class="empty">
+          <td colspan="9" class="empty">
             <strong>No matching deals</strong>
             <p>Try changing your search or filters.</p>
             <button
@@ -127,7 +128,7 @@ export default defineComponent({
 
 table {
   width: 100%;
-  min-width: 1120px;
+  min-width: 1240px;
   border-collapse: separate;
   border-spacing: 0;
   text-align: left;

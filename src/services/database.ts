@@ -5,6 +5,12 @@ import type { UpdateStageRequest } from "../types/api";
 import type { Deal } from "../types/deal";
 import type { User } from "../types/user";
 
+import {
+  normalizeDeal,
+  validateDealChange,
+  projectDealChange,
+  isChangeSatisfied,
+} from "../utils/dealRules";
 import { generateDeals } from "../utils/generateDeals";
 import { generateUsers } from "../utils/generateUsers";
 
@@ -44,7 +50,8 @@ export type DealUpdateResult =
   | {
       status: "CONFLICT";
       currentDeal: Deal;
-    };
+    }
+  | { status: "INVALID_INPUT"; message: string };
 
 export function getDatabase() {
   if (!dbPromise) {
@@ -81,7 +88,20 @@ export async function initializeDatabase(): Promise<void> {
   const initialized = await metadataStore.get("initialized");
 
   if (initialized?.value) {
-    console.log("Existing database found. Skipping seeding.");
+    // One-time data migration, without reseeding or changing deal versions.
+    if (!(await metadataStore.get("deal-details-v2"))?.value) {
+      const store = tx.objectStore("deals");
+      const existing = await store.getAll();
+      const changed = existing
+        .map(normalizeDeal)
+        .filter((deal, i) => deal !== existing[i]);
+      for (let i = 0; i < changed.length; i += 1000) {
+        await Promise.all(
+          changed.slice(i, i + 1000).map((deal) => store.put(deal)),
+        );
+      }
+      await metadataStore.put({ key: "deal-details-v2", value: true });
+    }
     await tx.done;
     return;
   }
@@ -116,6 +136,7 @@ export async function initializeDatabase(): Promise<void> {
     value: true,
   });
 
+  await metadataStore.put({ key: "deal-details-v2", value: true });
   await tx.done;
   console.timeEnd("Database insertion");
 }
@@ -123,7 +144,7 @@ export async function initializeDatabase(): Promise<void> {
 export async function getAllDeals(): Promise<Deal[]> {
   const db = await getDatabase();
 
-  return db.getAll("deals");
+  return (await db.getAll("deals")).map(normalizeDeal);
 }
 
 export async function getAllUsers(): Promise<User[]> {
@@ -135,7 +156,8 @@ export async function getAllUsers(): Promise<User[]> {
 export async function getDealById(id: string): Promise<Deal | undefined> {
   const db = await getDatabase();
 
-  return db.get("deals", id);
+  const deal = await db.get("deals", id);
+  return deal ? normalizeDeal(deal) : undefined;
 }
 
 export async function updateDealStage(
@@ -147,7 +169,8 @@ export async function updateDealStage(
   const store = tx.objectStore("deals");
 
   // Read the latest deal inside the transaction
-  const existingDeal = await store.get(request.dealId);
+  const storedDeal = await store.get(request.dealId);
+  const existingDeal = storedDeal ? normalizeDeal(storedDeal) : undefined;
 
   // Check whether the deal exists
   if (!existingDeal) {
@@ -168,10 +191,19 @@ export async function updateDealStage(
     };
   }
 
-  // Construct the updated deal
+  // Enforce business rules against the latest record inside this transaction.
+  const validationError = validateDealChange(existingDeal, request);
+  if (validationError) {
+    await tx.done;
+    return { status: "INVALID_INPUT", message: validationError };
+  }
+  if (isChangeSatisfied(existingDeal, request)) {
+    await tx.done;
+    return { status: "SUCCESS", deal: existingDeal };
+  }
+
   const updatedDeal: Deal = {
-    ...existingDeal,
-    stage: request.stage,
+    ...projectDealChange(existingDeal, request),
     version: existingDeal.version + 1,
     updatedAt: new Date().toISOString(),
     updatedBy: request.updatedBy,

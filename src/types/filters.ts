@@ -3,7 +3,13 @@ import type { DealStage } from "./deal";
 export type QuickFilter = "all" | "my-deals" | "due-today" | "overdue";
 
 export type SortField =
-  "name" | "company" | "value" | "stage" | "nextFollowUpAt" | "updatedAt";
+  | "name"
+  | "company"
+  | "value"
+  | "licences"
+  | "stage"
+  | "nextFollowUpAt"
+  | "updatedAt";
 
 export type SortDirection = "asc" | "desc";
 

@@ -113,7 +113,7 @@ export default defineComponent({
   <div class="app-shell">
     <header v-if="isInitializing || initializationError" class="loading-header">
       <h1>Sales Pipeline</h1>
-      <p>Manage deals and collaborate with your team</p>
+      <p>Track opportunities, prioritize follow-ups and close deals.</p>
     </header>
 
     <PipelineHeader v-else @open-settings="showSettings = true" />
@@ -139,14 +139,7 @@ export default defineComponent({
       <template v-else>
         <PipelineSummary />
 
-        <section v-if="showSettings" class="settings-placeholder surface">
-          <SimulationSettings
-            v-if="showSettings"
-            @close="showSettings = false"
-          />
-
-          <button @click="showSettings = false">Close</button>
-        </section>
+        <SimulationSettings v-if="showSettings" @close="showSettings = false" />
 
         <section class="workspace surface">
           <div class="workspace-heading">

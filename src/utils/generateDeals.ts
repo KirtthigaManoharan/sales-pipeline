@@ -1,5 +1,6 @@
 import type { Deal, DealStage } from "../types/deal";
 import type { User } from "../types/user";
+import { licencesForDealId } from "./dealRules";
 import { STAGE_DISTRIBUTION } from "../constants/pipeline";
 
 const COMPANY_PREFIXES = [
@@ -94,6 +95,7 @@ export function generateDeals(
         name: pick(DEAL_NAMES),
         company,
         value: randomInt(1000, 100000),
+        licences: licencesForDealId(`deal-${String(dealId).padStart(5, "0")}`),
         ownerId: owner.id,
         stage: stage as DealStage,
         nextFollowUpAt:

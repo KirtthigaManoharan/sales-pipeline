@@ -16,6 +16,15 @@ export default defineComponent({
       );
     },
   },
+  methods: {
+    refreshView() {
+      this.pipelineStore.applyPendingViewUpdates();
+      this.$nextTick(() => {
+        if (document.activeElement === document.body)
+          document.getElementById("deals-table-region")?.focus();
+      });
+    },
+  },
 });
 </script>
 <template>
@@ -25,7 +34,7 @@ export default defineComponent({
     aria-label="Live pipeline updates"
   >
     <span class="live-icon" aria-hidden="true">↻</span>
-    <div class="message">
+    <div class="message" role="status" aria-live="polite">
       <strong v-if="pipelineStore.hasPendingViewUpdates"
         >{{ pipelineStore.pendingViewUpdateCount.toLocaleString() }} updated
         deals</strong
@@ -49,7 +58,7 @@ export default defineComponent({
     <button
       type="button"
       :disabled="blocked || !pipelineStore.hasPendingViewUpdates"
-      @click="pipelineStore.applyPendingViewUpdates()"
+      @click="refreshView"
     >
       Refresh view
     </button>

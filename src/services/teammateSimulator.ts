@@ -7,6 +7,7 @@ import {
   TOTAL_USERS,
 } from "../constants/pipeline";
 
+import { isClosedStage } from "../utils/dealRules";
 import type { Deal } from "../types/deal";
 
 export interface TeammateSimulationConfig {
@@ -51,11 +52,21 @@ function getRandomTeammateId(): string {
 export async function simulateTeammateUpdate(
   dealId?: string,
 ): Promise<Deal | null> {
-  const targetId = dealId ?? getRandomDealId();
-
-  const deal = await getDealById(targetId);
-
-  if (!deal) return null;
+  let deal = await getDealById(dealId ?? getRandomDealId());
+  if (dealId && deal && isClosedStage(deal.stage)) {
+    throw new Error(
+      "The selected deal is closed. Choose an active deal for teammate simulation.",
+    );
+  }
+  // Random activity only moves open deals. Limit attempts if most are closed.
+  for (
+    let attempt = 0;
+    !dealId && (!deal || isClosedStage(deal.stage)) && attempt < 4;
+    attempt++
+  ) {
+    deal = await getDealById(getRandomDealId());
+  }
+  if (!deal || isClosedStage(deal.stage)) return null;
 
   const availableStages = PIPELINE_STAGES.filter(
     (stage) => stage !== deal.stage,

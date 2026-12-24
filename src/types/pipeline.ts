@@ -1,16 +1,20 @@
-import type { Deal, DealStage } from './deal'
+import type { Deal, DealStage } from "./deal";
 import type { ApiError } from "./api";
 
 export interface PendingStageUpdate {
   dealId: string;
-  targetStage: DealStage;
+  targetStage?: DealStage;
+  nextFollowUpAt?: string | null;
+  reopen?: boolean;
   expectedVersion: number;
   updatedBy: string;
 }
 
 export interface FailedStageUpdate {
   dealId: string;
-  targetStage: DealStage;
+  targetStage?: DealStage;
+  nextFollowUpAt?: string | null;
+  reopen?: boolean;
   expectedVersion: number;
   updatedBy: string;
   error: ApiError;
@@ -29,14 +33,14 @@ export interface BulkOperationSummary extends BulkOperationProgress {
   failedDealIds: string[];
 }
 
-export type ConflictResolution =
-  | 'KEEP_LATEST'
-  | 'APPLY_MY_CHANGE'
+export type ConflictResolution = "KEEP_LATEST" | "APPLY_MY_CHANGE";
 
 export interface DealConflict {
-  dealId: string
-  attemptedStage: DealStage
-  expectedVersion: number
-  attemptedBy: string
-  currentDeal: Deal
+  dealId: string;
+  attemptedStage?: DealStage;
+  attemptedFollowUp?: string | null;
+  reopen?: boolean;
+  expectedVersion: number;
+  attemptedBy: string;
+  currentDeal: Deal;
 }
