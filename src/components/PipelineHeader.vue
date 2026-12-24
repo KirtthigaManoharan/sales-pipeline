@@ -148,6 +148,10 @@ export default defineComponent({
   padding: 18px 24px;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: #ffffff;
 }
 
 .header-brand,
