@@ -1,9 +1,9 @@
 <script lang="ts">
-import { defineComponent, type PropType } from 'vue'
-import { PIPELINE_STAGES } from '../constants/pipeline'
-import type { DealStage } from '../types/deal'
-import StyledSelect from './StyledSelect.vue'
-import { STAGE_OPTIONS } from '../constants/stageSelectOptions'
+import { defineComponent, type PropType } from "vue";
+import { PIPELINE_STAGES } from "../constants/pipeline";
+import type { DealStage } from "../types/deal";
+import StyledSelect from "./StyledSelect.vue";
+import { STAGE_OPTIONS } from "../constants/stageSelectOptions";
 
 export default defineComponent({
   components: { StyledSelect },
@@ -16,11 +16,12 @@ export default defineComponent({
   data: () => ({ options: STAGE_OPTIONS }),
   methods: {
     changeStage(value: string) {
-      const stage = value as DealStage
-      if (PIPELINE_STAGES.includes(stage) && stage !== this.stage) this.$emit('change', stage)
+      const stage = value as DealStage;
+      if (PIPELINE_STAGES.includes(stage) && stage !== this.stage)
+        this.$emit("change", stage);
     },
   },
-})
+});
 </script>
 
 <template>

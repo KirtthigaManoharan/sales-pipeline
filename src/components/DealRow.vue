@@ -315,7 +315,7 @@ input[type="checkbox"] {
 .failed {
   color: #b91c1c;
 }
-.secondary{
+.secondary {
   padding: 0px 10px;
 }
 .saved {
