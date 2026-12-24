@@ -1,52 +1,149 @@
-Sales Pipeline
-A Vue-based workspace for a sales team managing 50,000 deals across seven pipeline stages.
+  # Sales Pipeline
 
-Live demo: https://sales-pipeline-two.vercel.app/
-Run locally
-Prerequisites: Node.js 22.18+ (22.x) or 24.12+ and npm. No backend, API keys, account or environment variables are needed.
+A single-screen workspace for a sales team to find the right deals, update their stages, move thousands at once, and collaborate without losing changes.
+
+**[Live application](https://sales-pipeline-two.vercel.app/)** · **[Source repository](https://github.com/KirtthigaManoharan/sales-pipeline)** · [Assignment write-up](docs/ASSIGNMENT_WRITEUP.md) · [Test and performance report](docs/TEST_REPORT.md)
+
+| Dataset | Salespeople | Initial pipeline stages | Maximum table rows | Default save simulation |
+|---:|---:|---:|---:|---|
+| **50,000 deals** | **20** | **7** | **200** | **300–1,500 ms / 10% failure** |
+
+## 1. Getting started
+
+Requires Node.js **22.18+ (22.x)** or **24.12+**, and npm.
+
+```bash
 git clone https://github.com/KirtthigaManoharan/sales-pipeline.git
 cd sales-pipeline
 npm ci
 npm run dev
-Open the URL printed by Vite (normally http://localhost:5173). After dependency installation, npm run dev is the single command to start the application. The first visit seeds the browser database with 50,000 synthetic deals; allow initialization to finish before interacting.
-npm run type-check
-npm run build
-npx vitest run
-npm run preview
-The production build is in dist/. The hosted version is deployed to Vercel.
-How to use
+```
 
-- Choose a simulated salesperson in the header (no authentication).
-- Use My Deals, Due Today or Overdue to find work; combine stage, owner, search and advanced filters.
-- Change a deal's stage inline, or select rows across pages. Use Select all matching deals for a large operation, choose its destination and confirm.
-- Review failures, retry the failed items, or explicitly resolve concurrent edit conflicts.
-- Live changes update values in place. Refresh view reapplies the current filters and sorting when convenient.
-- Use the settings icon to control the fake network, force a failed save, and simulate teammate activity. For a deterministic demonstration, select the reliable preset and then Fail next save.
-  Architecture
-  Vue components (table, summaries, filters, dialogs)
-  |
-  v
-  Pinia stores (confirmed deals, pending changes, stable view, selection)
-  |
-  v
-  Fake API (validation, latency, failures, bulk results)
-  |
-  v
-  IndexedDB / idb (persistent data + version-checked transactions)
-  |
-  v
-  BroadcastChannel (committed changes to same-origin tabs)
-  |
-  v
-  Pinia reconciles incoming versions
-- Large dataset: a generated dataset of exactly 50,000 deals, with 20 synthetic salespeople. Records are normalized by ID in a shallow-reactive map; selection uses IDs. Filters operate on the dataset, while pagination renders only the current 25, 50, 100 or 200 rows (default 100). Search is debounced.
-- Reliable updates: optimistic changes are kept separate from confirmed records. The UI marks pending saves, restores the confirmed stage after failure, and makes the failure actionable. Bulk work uses batches with bounded concurrency and reports individual success, failure and skipped counts.
-- Concurrent edits: the fake API checks the expected version in the same IndexedDB read/write transaction as the change. A stale request returns the latest committed deal instead of silently overwriting it. Conflict resolution lets the user keep the latest version or explicitly attempt a new save.
-- Stable collaboration: committed updates are sent through BroadcastChannel. Newer versions update displayed values without automatically reordering or removing the current rows. A user-controlled refresh reapplies the view.
-- Accessibility: semantic table controls, clear labels, keyboard-operable dropdowns and dialogs, visible focus and skip links.
-- Why table instead of board: a board is useful for a small pipeline but a table with pagination, focused work queues and global selection better supports dense data and bulk operations at this scale.
-  Simulation model and limitations
-  The default save delay is 300–1,500 ms with a 10% simulated failure rate. Presets and adjustable controls make failures reproducible. Background activity represents other salespeople. IndexedDB and BroadcastChannel share data between same-origin tabs within one browser profile; independent browser profiles or devices have separate datasets. The app deliberately has no real backend, authentication, real server push or cross-device synchronization. Reloading retains committed records, but in-memory UI state is not a durable offline queue.
-  Validation
-  See [Test and performance report](docs/TEST_REPORT.md) for measured hosted smoke-test results, scope and outstanding checks.
-  See [Assignment write-up](docs/ASSIGNMENT_WRITEUP.md) for the product decisions and trade-offs.
+Open the URL printed by Vite (normally `http://localhost:5173`). After the one-time installation, **`npm run dev` is the single command to start the app**.
+
+No backend, API keys, login or environment variables are required. On the first visit, the app generates and stores 50,000 synthetic deals in IndexedDB. An initialization loader is shown; later visits reuse the saved records. The hosted app uses Vercel; the production build is generated in `dist/`.
+
+## 2. How to use the application
+
+| Need | How it works |
+|---|---|
+| Find work for today | Choose a salesperson in the header. Use **My Deals**, **Due Today** or **Overdue**. The owner is locked in My Deals; Due Today/Overdue default to the selected salesperson and allow an override. |
+| Find a specific deal | Search by deal details, combine stage/owner/date filters and sort the table. Stage summary cards provide an overview. |
+| Change a single deal | Select its new stage directly in the row, or edit its next follow-up date. An immediate Saving state is followed by confirmation or actionable failure. |
+| Move many deals | Select rows or the current page, then **Select all matching deals** if needed. Choose the target stage, review the count, and confirm. No navigation to another stage is required. |
+| Recover a failed save | The row returns to its last confirmed state. Retry or discard an unsaved request, or inspect it in **Save issues** even when the deal is on another page. |
+| Collaborate without disruption | Teammate changes update visible values in place. Use **Refresh view** when ready to recalculate the filters and row order. |
+| Resolve simultaneous edits | Review the competing change: **Keep latest** or **Apply my change**. A stale update cannot silently overwrite the latest saved deal. |
+
+Closed deals (Won/Lost) are protected against accidental movement, including bulk operations. Explicitly **Reopen** an individual closed deal to Negotiation. Successful edits update the last-modified timestamp; closing a deal clears its follow-up date. Deal values are displayed in INR and include licence quantities.
+
+### Keyboard access
+
+- Tab / Shift+Tab to move between controls; Space to select checkboxes.
+- Enter, arrow keys and Escape to use dropdowns; Enter to activate buttons.
+- Skip links jump to key work areas; dialogs contain focus and restore it on close.
+- Visible focus indicators, semantic controls, accessible names and live status announcements support keyboard users.
+
+## 3. Dataset and scale
+
+The initial distribution is deterministic and includes two stages with at least 10,000 deals. Stage counts change as deals are moved; the total stays 50,000.
+
+| New Lead | Contacted | Demo Done | Proposal Sent | Negotiation | Won | Lost | Total |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 12,000 | 10,000 | 8,000 | 7,000 | 6,000 | 4,000 | 3,000 | **50,000** |
+
+```mermaid
+flowchart LR
+    A["50,000 records<br/>Loaded once into an ID-keyed Map"] --> B["Filter and sort<br/>Matching deal IDs"]
+    B --> C["Page slice<br/>25 / 50 / 100 / 200"]
+    C --> D["Render at most 200 rows"]
+    B --> E["Select all matching IDs<br/>Across pages"]
+    E --> F["Bulk batches<br/>500 deals, up to 3 in flight"]
+```
+
+The default page contains 100 rows. Debounced search (300 ms) avoids recomputing on every keystroke. Shallow reactive collections and ID-based selection reduce unnecessary reactivity and object duplication. All records are held in browser memory; this is **client-side pagination**, not server pagination.
+
+## 4. Architecture
+
+```mermaid
+flowchart TD
+    UI["Vue UI<br/>Table, filters, work queues, feedback"] <-->|"State + actions"| STORE["Pinia<br/>Confirmed records, pending changes, stable view"]
+    STORE --> API["Fake API<br/>Validation, simulated delay and save failures"]
+    API --> DB["IndexedDB (idb)<br/>Version-checked read/write transaction"]
+    DB -->|"Commit"| API
+    API -->|"Successful changes only"| BUS["BroadcastChannel"]
+    BUS -->|"Newer versions"| STORE
+    BUS --> OTHER["Other same-origin tab(s)"]
+    SIM["Teammate simulator<br/>19 possible other identities"] -->|"Version-checked update"| DB
+    SIM -->|"Committed changes"| BUS
+```
+
+| Layer | Responsibility |
+|---|---|
+| Vue 3 + TypeScript + Vite | Typed data contracts and a single responsive screen |
+| Pinia | Shared application state, selection, filter view, pending saves, failures and conflict handling |
+| IndexedDB + idb | Persistent browser storage, atomic version checks and commit confirmation |
+| Mock API + network simulator | A controllable, asynchronous service boundary without a server |
+| BroadcastChannel | Notify other tabs when records have successfully committed |
+| Reka UI | Reusable, keyboard-operable custom selects |
+| Vitest + fake-indexeddb / Playwright | Unit/integration checks and browser journeys |
+
+Main source directories:
+
+```text
+src/
+  components/    UI, table, dialogs, simulation controls
+  stores/        pipeline, user and simulation state
+  services/      database, mock API, network and live sync
+  types/         deal, user, API and filter contracts
+  constants/     dataset and performance settings
+  utils/         generators, filters, business rules
+  tests/         unit and integration tests
+e2e/             browser tests
+docs/            assignment write-up and test evidence
+```
+
+**Why these choices?** A table is easier than a board for scanning thousands of deals, comparing values and bulk selection. Pagination makes position, result counts and keyboard navigation predictable. IndexedDB provides persistent, asynchronous, transactional storage; in-memory data alone is lost on reload, while localStorage would require synchronous serialization of large objects. BroadcastChannel supplies the local equivalent of a server-push event channel. Pinia fits Vue's state model. No real backend was required.
+
+## 5. Simulation settings
+
+Open the settings icon in the header.
+
+| Preset | Delay | Save failure probability |
+|---|---:|---:|
+| Default | 300–1,500 ms | 10% |
+| Reliable | 300 ms | 0% |
+| Slow | 1,500–3,000 ms | 10% |
+| All saves fail | 300–1,500 ms | 100% |
+
+Custom delay/failure settings are available. **Fail next save** reproduces one failure without randomness. Read requests incur latency but are not subject to the simulated save-failure rate. Enable/pause automatic teammate activity, adjust its interval, or simulate an update on a specific active deal.
+
+**Suggested quick demo:** choose Reliable → Fail next save → change an active deal → observe rollback → retry. Open a second tab and edit the same deal under a slow reliable setting to observe conflict handling. Use Refresh view to reconcile the stable list.
+
+## 6. Validation
+
+```bash
+npm run type-check
+npm run test:unit
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser suite starts the local production preview. On PowerShell, to run against the hosted deployment instead:
+
+```powershell
+$env:PIPELINE_URL = "https://sales-pipeline-two.vercel.app/"
+npm run test:e2e
+Remove-Item Env:PIPELINE_URL
+```
+
+See the [test report](docs/TEST_REPORT.md) for actual observations, timing methodology, and what remains unverified on the final browser build.
+
+## 7. Scope and limitations
+
+- This is a **frontend-only simulation**. Same-origin tabs within the same browser profile share IndexedDB and receive live updates. Independent browsers, profiles or devices do not share data. The other salespeople are simulated identities; the user selector is not authentication.
+- Pending changes and unresolved issues live in memory; they are not a durable offline queue. Reloading preserves committed changes, not all UI state.
+- Initial loading includes seeding and reading the complete dataset. The app bounds rendered rows, but does not implement a server query API or background worker for filtering.
+- A real production implementation would use a shared database, server-side query pagination, asynchronous bulk jobs, authenticated users, idempotent mutations and reconnect-safe server-pushed updates.
+
