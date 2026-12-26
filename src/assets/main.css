@@ -163,14 +163,26 @@ select:disabled {
 
 .skip-link:focus {
   position: static;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   width: auto;
   height: auto;
   clip-path: none;
-  padding: 8px 12px;
+  margin: 8px 16px;
+  padding: 6px 12px;
   background: #eff6ff;
   color: #1d4ed8;
-  border-radius: 6px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  overflow: visible;
+}
+
+.skip-link:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
 }
 
 /* Merge these typography and select rules into src/assets/main.css. */

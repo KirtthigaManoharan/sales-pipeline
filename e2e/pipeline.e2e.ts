@@ -364,7 +364,7 @@ test("same-context live update, version conflict, and explicit resolution", asyn
     .getByRole("button", { name: new RegExp(`Edit follow-up for ${dealId}:`) })
     .press("Enter");
   const edit = page.getByRole("dialog", { name: "Edit follow-up date" });
-  await edit.getByLabel("Next follow-up date (optional)").fill("2030-01-16");
+  await edit.getByLabel("Next follow-up date").fill("2030-01-16");
   await changeStage(other, "Proposal Sent");
   await expect(stage(other, "Proposal Sent")).toBeEnabled();
   await expect(
@@ -552,7 +552,7 @@ test("follow-up editing, failed save, closed stage protection, explicit reopen a
 
   await editButton().press("Enter");
   await expect(
-    editDialog().getByLabel("Next follow-up date (optional)"),
+    editDialog().getByLabel("Next follow-up date"),
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(editDialog()).toBeHidden();
@@ -561,7 +561,7 @@ test("follow-up editing, failed save, closed stage protection, explicit reopen a
   await reliable(page, undefined, true);
   await editButton().press("Enter");
   await editDialog()
-    .getByLabel("Next follow-up date (optional)")
+    .getByLabel("Next follow-up date")
     .fill("2030-01-15");
   await editDialog()
     .getByRole("button", { name: "Save follow-up" })
@@ -610,7 +610,7 @@ test("follow-up editing, failed save, closed stage protection, explicit reopen a
     .press("Enter");
   await expect(stage(page, "Won")).toBeDisabled();
   await reopen.press("Enter");
-  await dialog.getByLabel("Next follow-up date (optional)").fill("2030-01-15");
+  await dialog.getByLabel("Next follow-up date").fill("2030-01-15");
   await dialog.getByRole("button", { name: "Confirm reopen" }).press("Enter");
   await expect(stage(page, "Negotiation")).toBeEnabled();
   await expect(

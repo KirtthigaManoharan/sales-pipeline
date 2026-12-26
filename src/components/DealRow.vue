@@ -227,7 +227,7 @@ export default defineComponent({
         {{ deal.nextFollowUpAt ? date(deal.nextFollowUpAt) : "Set date" }}
         <span aria-hidden="true" class="edit-mark">✎</span>
       </button>
-      <span v-if="followUpOverdue" class="secondary overdue">Overdue</span>
+      <span v-if="followUpOverdue" class="secondary overdue due-info">Overdue</span>
       <DealEditDialog
         v-if="editor"
         :deal-name="deal.name"
@@ -315,7 +315,7 @@ input[type="checkbox"] {
 .failed {
   color: #b91c1c;
 }
-.secondary {
+.due-info {
   padding: 0px 10px;
 }
 .saved {

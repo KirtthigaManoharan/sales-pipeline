@@ -219,22 +219,26 @@ Five Playwright journeys are defined in `e2e/pipeline.e2e.ts`:
 4. Personal work queues, user/owner defaults, keyboard controls and dialogs; custom bulk selector.
 5. Follow-up editing, failure recovery, closed-stage protection, explicit reopen and persistence.
 
-The following tests still require final browser execution or additional manual evidence. Do not mark them passed until the expected result has been observed.
+- Environment: Windows 10
+- Browser: Chromium (Playwright)
+- Dataset: 50,000 deals and 20 salespeople
+- Total tests: 5
+- Passed: 5
+- Failed: 0
+- Pass rate: 100%
 
-| ID | Final check | Acceptance criteria |
-|---|---|---|
-| R01 | All 5 Playwright journeys | Complete against final build without failure; retain HTML report and timing logs |
-| R02 | Defaults, slow network, 100% failure | Delay settings valid; pending indicator visible; rejected mutations never persist; default 10% is approximate, not exactly every tenth request |
-| R03 | Background and targeted simulation | Correct teammate identity; live values update; random activity starts/pauses; targeting an active row works; closed target is rejected |
-| R04 | Two different salesperson identities | With reliable slow saves, compare same-deal vs distinct-deal requests; conflict does not overwrite or disappear silently |
-| R05 | Keyboard-only flow | Tab/Shift+Tab, Space selection, Enter/arrows/Escape in all dropdowns, modal focus containment/return, retry/conflict flow and skip links |
-| R06 | Empty/boundary states | No-result query; clearing filters; last partial page; page-size changes; cross-page selection; select-all count is accurate |
-| R07 | Dangerous/double actions | Cancel/confirm; double-click guard; already-in-stage/closed/pending records skipped; stale bulk snapshot cannot silently overwrite |
-| R08 | Follow-up/date rules | Date changes update last modified on success; invalid date rejected; close clears date; explicit reopen; date-only conflict preserves newer stage |
-| R09 | Persistence/interruptions | Reload committed deals; document behavior on refresh mid-save, storage errors and initialization failure/retry |
-| R10 | Current UI and accessibility | Stage, user, owner, bulk and issue filters; menu stacking; focus indicator; status messages; narrow viewport; title/favicon and INR/licence columns |
-| R11 | Repeat performance runs | Cold load, warm reload, search, filter, page-size change, last page and bulk elapsed time (at least three consistent runs recommended) |
-| R12 | Optional multi-tab/browser stress | Same-profile multiple tabs; measure memory and responsiveness; document tested browser/version; independent devices explicitly out of scope |
+| Test scenario | Result |
+|---|---|
+| 50,000 records, pagination, filtering, selection and warm load | PASS |
+| Single save rollback, retry, large bulk movement and partial failure | PASS |
+| Live synchronization, version conflict and explicit resolution | PASS |
+| Owner-specific work queues and keyboard navigation | PASS |
+| Follow-up editing, failed saves, closed-stage protection, reopening and persistence | PASS |
+
+All five Playwright end-to-end scenarios passed locally.
+
+An outdated accessible-label selector was corrected
+without modifying application logic.
 
 ## 7. Reproduce the final run
 

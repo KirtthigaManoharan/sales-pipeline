@@ -119,12 +119,14 @@ export default defineComponent({
 </template>
 <style scoped>
 .table-region {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   overflow: auto;
   max-height: 62vh;
   min-height: 180px;
   border-top: 1px solid var(--color-border);
   border-bottom: 1px solid var(--color-border);
-  overflow-y: hidden;
 }
 
 table {
